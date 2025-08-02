@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Control external monitor brightness via DDC/CI (ddcutil).
+# Usage: ddcbrightness            show current brightness (resyncs the state file)
+#        ddcbrightness 40         set to 40%
+#        ddcbrightness +10 / -10  adjust relative
+# Set BRIGHTNESS_DISPLAY=<n> to target a specific display (see `ddcutil detect`).
+#
+# State file: "$XDG_RUNTIME_DIR/ddcbrightness" holds "<current> <max>". It is
+# written *before* the slow DDC write so the quickshell OSD (which watches it)
+# appears instantly, and doubles as a cache so relative steps skip a getvcp read.
+set -euo pipefail
+
+state="${XDG_RUNTIME_DIR:-/tmp}/ddcbrightness"
+
+dd=(ddcutil)
+[[ -n "${BRIGHTNESS_DISPLAY:-}" ]] && dd+=(--display "$BRIGHTNESS_DISPLAY")
+
+# Serialize invocations: overlapping ddcutil calls collide on the I2C bus.
+exec 9>"$state.lock"
+flock 9
+
+read_hw() {
+    # Terse output: "VCP 10 C <current> <max>"
+    read -r _ _ _ cur max < <("${dd[@]}" -t getvcp 10)
+}
+
+write_state() {
+    # Atomic replace so the watcher never sees a half-written file.
+    printf '%s %s\n' "$1" "$2" > "$state.tmp"
+    mv "$state.tmp" "$state"
+}
+
+if [[ $# -eq 0 ]]; then
+    read_hw
+    # Only rewrite on drift: a write pops the OSD.
+    [[ "$(cat "$state" 2>/dev/null || true)" == "$cur $max" ]] || write_state "$cur" "$max"
+    echo "$cur/$max"
+    exit 0
+fi
+
+cur="" max=""
+[[ -r $state ]] && read -r cur max < "$state" || true
+[[ $cur =~ ^[0-9]+$ && $max =~ ^[0-9]+$ ]] || read_hw
+
+if   [[ $1 =~ ^\+([0-9]+)$ ]]; then new=$((cur + BASH_REMATCH[1]))
+elif [[ $1 =~ ^-([0-9]+)$  ]]; then new=$((cur - BASH_REMATCH[1]))
+elif [[ $1 =~ ^([0-9]+)$   ]]; then new=${BASH_REMATCH[1]}
+else
+    echo "usage: ddcbrightness [N | +N | -N]" >&2
+    exit 1
+fi
+
+(( new < 0 )) && new=0
+(( new > max )) && new=$max
+
+write_state "$new" "$max"
+
+if ! "${dd[@]}" setvcp 10 "$new"; then
+    rm -f "$state"   # cache is no longer trustworthy; next call re-reads hardware
+    exit 1
+fi
+echo "$new/$max"

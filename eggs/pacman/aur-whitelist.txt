@@ -1,0 +1,7 @@
+cromite-bin ec3bbcd3c631
+claude-desktop a9fbe98930a9
+vesktop-bin 772fcc0e21b8
+activitywatch-bin 22aef3812250
+tableplus 48f93c95c101
+mingw-w64-pkg-config 0bf88920fb5e
+vesktop-bin 9737f163d6a7

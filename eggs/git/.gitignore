@@ -1,0 +1,21 @@
+# personal
+.venom.json
+legacy
+
+# confidential
+.env
+
+# ai agents
+CLAUDE.md
+AGENTS.md
+
+# scrap
+PLAN.md
+ISSUES.md
+DESIGN.md
+FLOW.md
+.scratch
+docs/agents
+docs/superpowers
+.superpowers
+**/.claude/settings.local.json
